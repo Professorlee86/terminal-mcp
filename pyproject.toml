@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terminal-mcp"
+version = "0.1.0"
+description = "SSH and local terminal MCP server with encrypted credential storage and a clean Web UI"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.2.0,<2.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "paramiko>=3.4.0,<4.0.0",
+    "cryptography>=42.0.0",
+    "pydantic>=2.7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+]
+
+[project.scripts]
+terminal-mcp = "terminal_mcp.mcp_server:main"
+terminal-mcp-web = "terminal_mcp.web_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+terminal_mcp = ["static/*"]

@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terminal MCP · 终端管理面板</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #131a2a;
+      --panel-hover: #182135;
+      --border: #232e46;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #161f36 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 60px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; margin-bottom: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 18px; color: #fff;
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+    }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .search-box {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      padding: 9px 14px; border-radius: 9px; font-size: 14px; width: 240px; outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel);
+      color: var(--text); padding: 9px 14px; border-radius: 9px; font-size: 13px;
+      font-weight: 500; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { background: var(--panel-hover); border-color: #364566; }
+    button.primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    button.danger:hover { background: rgba(239, 68, 68, 0.15); }
+    button.sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px; margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 18px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover { border-color: #364566; transform: translateY(-1px); }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .card-title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.offline { background: var(--red); }
+    .dot.unknown { background: #64748b; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12); color: var(--muted); border: 1px solid var(--border);
+    }
+    .badge.ssh { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); background: rgba(59, 130, 246, 0.1); }
+    .badge.local { color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.1); }
+    .endpoint {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px; color: #cbd5e1; background: rgba(11, 15, 25, 0.65);
+      padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(35, 46, 70, 0.7);
+      word-break: break-all;
+    }
+    .remark { font-size: 13px; color: var(--muted); line-height: 1.5; min-height: 20px; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+
+    .empty {
+      grid-column: 1 / -1; text-align: center; padding: 64px 20px;
+      background: var(--panel); border: 1px dashed var(--border); border-radius: var(--radius);
+      color: var(--muted);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 15, 0.75); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal.wide { max-width: 960px; }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;
+    }
+    .modal-header h2 { margin: 0; font-size: 17px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .form-row.full { grid-column: 1 / -1; }
+    label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    input, select, textarea {
+      background: #0b0f19; border: 1px solid var(--border); color: var(--text);
+      padding: 9px 11px; border-radius: 8px; font-size: 13px; outline: none; width: 100%;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 82px; font-family: ui-monospace, monospace; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .hint { font-size: 11px; color: #64748b; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+    /* Terminal box */
+    #xterm-container {
+      background: #000; border-radius: 8px; padding: 8px; height: 380px;
+      border: 1px solid var(--border); overflow: hidden;
+    }
+    .quick-exec { display: flex; gap: 8px; margin-top: 12px; }
+    .exec-output {
+      margin-top: 10px; background: #070a12; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace;
+      font-size: 12px; max-height: 180px; overflow-y: auto; white-space: pre-wrap;
+      display: none;
+    }
+
+    /* Logs */
+    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .log-item {
+      background: #0b0f19; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 12px;
+    }
+    .log-meta { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 4px; }
+    .log-cmd { font-family: ui-monospace, monospace; color: #cbd5e1; word-break: break-all; }
+
+    /* Toast */
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: #1e293b; color: #fff;
+      border: 1px solid var(--border); padding: 11px 16px; border-radius: 10px;
+      font-size: 13px; z-index: 100; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      opacity: 0; transform: translateY(10px); transition: all 0.2s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    pre.code-block {
+      background: #0b0f19; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 12px; overflow-x: auto; color: #a5b4fc;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">&gt;_</div>
+        <div>
+          <h1>Terminal MCP</h1>
+          <p>远程终端管理面板 · AI 可直接通过 MCP 调用</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input id="searchInput" class="search-box" type="search" placeholder="搜索名称、IP、用户名、备注..." />
+        <button onclick="openMcpModal()">MCP 配置</button>
+        <button onclick="openLogsModal()">审计日志</button>
+        <button onclick="openBatchModal()">批量导入</button>
+        <button class="primary" onclick="openFormModal()">+ 添加终端</button>
+      </div>
+    </header>
+
+    <section class="stats" id="statsBar">
+      <div class="stat-card"><div class="stat-label">终端总数</div><div class="stat-val" id="statTotal">0</div></div>
+      <div class="stat-card"><div class="stat-label">在线</div><div class="stat-val" style="color:var(--green)" id="statOnline">0</div></div>
+      <div class="stat-card"><div class="stat-label">离线</div><div class="stat-val" style="color:var(--red)" id="statOffline">0</div></div>
+      <div class="stat-card"><div class="stat-label">SSH 设备</div><div class="stat-val" style="color:#93c5fd" id="statSsh">0</div></div>
+    </section>
+
+    <main class="grid" id="terminalGrid"></main>
+  </div>
+
+  <!-- Add / Edit Modal -->
+  <div class="modal-backdrop" id="formModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="formTitle">添加终端</h2>
+        <button class="sm" onclick="closeModal('formModal')">关闭</button>
+      </div>
+      <form id="terminalForm" onsubmit="submitTerminal(event)">
+        <input type="hidden" id="editId" />
+        <div class="form-grid">
+          <div class="form-row">
+            <label>终端名称（唯一标识，AI 调用时使用）*</label>
+            <input id="fName" required placeholder="例如: prod-web-01" />
+          </div>
+          <div class="form-row">
+            <label>连接协议 *</label>
+            <select id="fProtocol" onchange="toggleProtocolFields()">
+              <option value="ssh">SSH 远程连接</option>
+              <option value="local">本地终端 (Local Shell)</option>
+            </select>
+          </div>
+          <div class="form-row ssh-only">
+            <label>主机 IP / 域名 *</label>
+            <input id="fHost" placeholder="例如: 192.168.1.100" />
+          </div>
+          <div class="form-row ssh-only">
+            <label>端口</label>
+            <input id="fPort" type="number" value="22" min="1" max="65535" />
+          </div>
+          <div class="form-row ssh-only">
+            <label>用户名 *</label>
+            <input id="fUsername" placeholder="例如: root 或 ubuntu" />
+          </div>
+          <div class="form-row ssh-only">
+            <label>认证方式</label>
+            <select id="fAuthType" onchange="toggleAuthFields()">
+              <option value="password">密码认证</option>
+              <option value="key_file">私钥文件路径</option>
+              <option value="key_text">私钥文本内容</option>
+              <option value="none">免密 / SSH Agent</option>
+            </select>
+          </div>
+          <div class="form-row full ssh-only auth-password">
+            <label>SSH 密码</label>
+            <input id="fPassword" type="password" placeholder="输入密码（编辑时留空则保留原密码）" />
+          </div>
+          <div class="form-row full ssh-only auth-key-file" style="display:none">
+            <label>私钥文件路径</label>
+            <input id="fKeyFile" placeholder="例如: ~/.ssh/id_ed25519" />
+          </div>
+          <div class="form-row full ssh-only auth-key-text" style="display:none">
+            <label>私钥内容 (PEM)</label>
+            <textarea id="fKeyText" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...（编辑时留空则保留原私钥）"></textarea>
+          </div>
+          <div class="form-row full ssh-only auth-passphrase" style="display:none">
+            <label>私钥密码 (Passphrase，可选)</label>
+            <input id="fPassphrase" type="password" placeholder="如私钥无密码可留空" />
+          </div>
+          <div class="form-row full">
+            <label>标签 (逗号分隔，可选)</label>
+            <input id="fTags" placeholder="例如: 生产环境, 阿里云, 华东" />
+          </div>
+          <div class="form-row full">
+            <label>备注</label>
+            <textarea id="fRemark" style="min-height:60px;font-family:inherit" placeholder="用途说明、内网信息、注意事项等（AI 也能看到此备注）"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" onclick="closeModal('formModal')">取消</button>
+          <button type="submit" class="primary">保存终端</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Interactive Terminal Modal -->
+  <div class="modal-backdrop" id="shellModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h2 id="shellTitle">终端会话</h2>
+        <button class="sm" onclick="closeShellModal()">断开并关闭</button>
+      </div>
+      <div id="xterm-container"></div>
+      <div class="quick-exec">
+        <input id="quickCmdInput" placeholder="快捷执行单条命令（支持本地终端与 SSH）..." onkeydown="if(event.key==='Enter') runQuickExec()" />
+        <button class="primary" onclick="runQuickExec()">执行</button>
+      </div>
+      <pre class="exec-output" id="quickExecOutput"></pre>
+    </div>
+  </div>
+
+  <!-- MCP Config Modal -->
+  <div class="modal-backdrop" id="mcpModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>接入 Antigravity / MCP 客户端</h2>
+        <button class="sm" onclick="closeModal('mcpModal')">关闭</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin-top:0">
+        将以下 JSON 添加到你的 MCP 配置文件（如 <code>~/.gemini/config/mcp_config.json</code>），AI 即可直接调用你在这里管理的所有终端：
+      </p>
+      <pre class="code-block" id="mcpConfigCode">加载中...</pre>
+      <div class="modal-footer">
+        <button class="primary" onclick="copyMcpConfig()">一键复制配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Import Modal -->
+  <div class="modal-backdrop" id="batchModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h2>批量导入终端</h2>
+        <button class="sm" onclick="closeModal('batchModal')">关闭</button>
+      </div>
+      <div class="form-grid" style="margin-bottom:12px">
+        <div class="form-row">
+          <label>导入格式</label>
+          <select id="batchFormat" onchange="toggleBatchPlaceholder()">
+            <option value="lines">每行一条（CSV / 逗号分隔）</option>
+            <option value="json">JSON 数组</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>名称重复时</label>
+          <select id="batchDuplicate">
+            <option value="skip">跳过已存在的终端</option>
+            <option value="update">更新已存在的终端</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label id="batchLabel">每行格式：名称,IP,端口,用户名,密码或私钥路径,标签,备注（后几项可省略）</label>
+        <textarea id="batchInput" style="min-height:200px" placeholder="op-node1,10.2.1.10,22,root,~/.ssh/id_ed25519,openwrt,主路由&#10;op-node2,10.2.1.11,22,root,my_password,openwrt,旁路由"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" onclick="closeModal('batchModal')">取消</button>
+        <button type="button" class="primary" onclick="submitBatchImport()">开始导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit Logs Modal -->
+  <div class="modal-backdrop" id="logsModal">
+    <div class="modal wide">
+      <div class="modal-header">
+        <h2>最近操作审计日志</h2>
+        <button class="sm" onclick="closeModal('logsModal')">关闭</button>
+      </div>
+      <div class="log-list" id="logsList"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let terminals = [];
+    let currentShellId = null;
+    let termInstance = null;
+    let fitAddon = null;
+    let ws = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function authLabel(auth) {
+      return { password: "密码", key: "私钥", key_file: "私钥文件", key_text: "私钥内容", none: "免密/Agent" }[auth] || auth;
+    }
+
+    function statusLabel(st) {
+      return { online: "在线", offline: "离线", unknown: "未检测" }[st] || st;
+    }
+
+    async function fetchTerminals() {
+      const q = document.getElementById("searchInput").value.trim();
+      const res = await fetch(`/api/terminals?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      terminals = data.items || [];
+      renderStats();
+      renderGrid();
+    }
+
+    function renderStats() {
+      document.getElementById("statTotal").textContent = terminals.length;
+      document.getElementById("statOnline").textContent = terminals.filter(t => t.last_status === "online").length;
+      document.getElementById("statOffline").textContent = terminals.filter(t => t.last_status === "offline").length;
+      document.getElementById("statSsh").textContent = terminals.filter(t => t.protocol === "ssh").length;
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById("terminalGrid");
+      if (!terminals.length) {
+        grid.innerHTML = `<div class="empty">暂无终端配置，点击右上角 <strong>+ 添加终端</strong> 开始使用。</div>`;
+        return;
+      }
+      grid.innerHTML = terminals.map(t => {
+        const endpoint = t.protocol === "local"
+          ? "Local Shell (本机)"
+          : `${escapeHtml(t.username || "root")}@${escapeHtml(t.host)}:${t.port}`;
+        const tagsHtml = t.tags
+          ? t.tags.split(",").map(s => s.trim()).filter(Boolean).map(s => `<span class="badge">${escapeHtml(s)}</span>`).join("")
+          : "";
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div class="card-title">
+                <span class="dot ${escapeHtml(t.last_status)}"></span>
+                <span>${escapeHtml(t.name)}</span>
+              </div>
+              <div class="badges">
+                <span class="badge ${escapeHtml(t.protocol)}">${t.protocol.toUpperCase()}</span>
+                <span class="badge">${statusLabel(t.last_status)}</span>
+              </div>
+            </div>
+            <div class="endpoint">${endpoint}</div>
+            <div class="badges">
+              ${t.protocol === "ssh" ? `<span class="badge">认证: ${authLabel(t.auth_type)}</span>` : ""}
+              ${tagsHtml}
+            </div>
+            <div class="remark">${escapeHtml(t.remark) || "暂无备注"}</div>
+            <div class="card-actions">
+              <button class="primary sm" onclick="openShellModal(${t.id})">打开终端</button>
+              <button class="sm" onclick="testTerminal(${t.id}, this)">测试连接</button>
+              <button class="sm" onclick="openFormModal(${t.id})">编辑</button>
+              <button class="danger sm" onclick="deleteTerminal(${t.id}, '${escapeHtml(t.name)}')">删除</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleProtocolFields() {
+      const isSsh = document.getElementById("fProtocol").value === "ssh";
+      document.querySelectorAll(".ssh-only").forEach(el => {
+        el.style.display = isSsh ? "" : "none";
+      });
+      if (isSsh) toggleAuthFields();
+    }
+
+    function toggleAuthFields() {
+      if (document.getElementById("fProtocol").value !== "ssh") return;
+      const auth = document.getElementById("fAuthType").value;
+      document.querySelector(".auth-password").style.display = auth === "password" ? "" : "none";
+      document.querySelector(".auth-key-file").style.display = auth === "key_file" ? "" : "none";
+      document.querySelector(".auth-key-text").style.display = auth === "key_text" ? "" : "none";
+      document.querySelector(".auth-passphrase").style.display = (auth === "key_file" || auth === "key_text") ? "" : "none";
+    }
+
+    function openFormModal(id = null) {
+      document.getElementById("terminalForm").reset();
+      document.getElementById("editId").value = id || "";
+      document.getElementById("formTitle").textContent = id ? "编辑终端" : "添加终端";
+      if (id) {
+        const t = terminals.find(x => x.id === id);
+        if (t) {
+          document.getElementById("fName").value = t.name;
+          document.getElementById("fProtocol").value = t.protocol;
+          document.getElementById("fHost").value = t.host;
+          document.getElementById("fPort").value = t.port || 22;
+          document.getElementById("fUsername").value = t.username;
+          const mappedAuth = t.auth_type === "key" ? (t.key_file_path ? "key_file" : "key_text") : t.auth_type;
+          document.getElementById("fAuthType").value = mappedAuth;
+          document.getElementById("fKeyFile").value = t.key_file_path || "";
+          document.getElementById("fTags").value = t.tags || "";
+          document.getElementById("fRemark").value = t.remark || "";
+        }
+      } else {
+        document.getElementById("fPort").value = 22;
+      }
+      toggleProtocolFields();
+      document.getElementById("formModal").classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    async function submitTerminal(e) {
+      e.preventDefault();
+      const id = document.getElementById("editId").value;
+      const protocol = document.getElementById("fProtocol").value;
+      const authType = document.getElementById("fAuthType").value;
+      const privateKey = authType === "key_file"
+        ? document.getElementById("fKeyFile").value
+        : (authType === "key_text" ? document.getElementById("fKeyText").value : "");
+
+      const payload = {
+        name: document.getElementById("fName").value.trim(),
+        protocol,
+        host: document.getElementById("fHost").value.trim(),
+        port: parseInt(document.getElementById("fPort").value || "22", 10),
+        username: document.getElementById("fUsername").value.trim(),
+        auth_type: protocol === "local" ? "none" : authType,
+        password: document.getElementById("fPassword").value,
+        private_key: privateKey,
+        passphrase: document.getElementById("fPassphrase").value,
+        tags: document.getElementById("fTags").value.trim(),
+        remark: document.getElementById("fRemark").value.trim(),
+      };
+
+      const url = id ? `/api/terminals/${id}` : "/api/terminals";
+      const method = id ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("保存失败: " + (data.detail || "未知错误"));
+        return;
+      }
+      closeModal("formModal");
+      showToast(id ? "终端已更新" : "终端已添加");
+      await fetchTerminals();
+    }
+
+    async function deleteTerminal(id, name) {
+      if (!confirm(`确定删除终端 "${name}" 吗？`)) return;
+      const res = await fetch(`/api/terminals/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        showToast("已删除终端 " + name);
+        await fetchTerminals();
+      }
+    }
+
+    async function testTerminal(id, btn) {
+      const oldText = btn.textContent;
+      btn.textContent = "测试中...";
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/terminals/${id}/test`, { method: "POST" });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(`连接成功 (${data.latency_ms}ms): ${data.info}`);
+        } else {
+          showToast(`连接失败: ${data.error}`);
+        }
+        await fetchTerminals();
+      } finally {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }
+    }
+
+    function openShellModal(id) {
+      const t = terminals.find(x => x.id === id);
+      if (!t) return;
+      currentShellId = id;
+      document.getElementById("shellTitle").textContent = `终端: ${t.name} (${t.protocol === "local" ? "Local" : t.host})`;
+      document.getElementById("quickExecOutput").style.display = "none";
+      document.getElementById("quickExecOutput").textContent = "";
+      document.getElementById("quickCmdInput").value = "";
+      document.getElementById("shellModal").classList.add("open");
+
+      const container = document.getElementById("xterm-container");
+      container.innerHTML = "";
+      termInstance = new Terminal({
+        cursorBlink: true,
+        fontSize: 13,
+        theme: { background: "#000000", foreground: "#e2e8f0" },
+      });
+      fitAddon = new FitAddon.FitAddon();
+      termInstance.loadAddon(fitAddon);
+      termInstance.open(container);
+      setTimeout(() => fitAddon.fit(), 60);
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/terminal/${id}`);
+      ws.onopen = () => {
+        fitAddon.fit();
+        ws.send(JSON.stringify({ type: "resize", cols: termInstance.cols, rows: termInstance.rows }));
+      };
+      ws.onmessage = (ev) => termInstance.write(ev.data);
+      ws.onclose = () => termInstance.write("\r\n\x1b[90m[会话已结束]\x1b[0m\r\n");
+      termInstance.onData((data) => {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+      });
+    }
+
+    function closeShellModal() {
+      if (ws) { ws.close(); ws = null; }
+      if (termInstance) { termInstance.dispose(); termInstance = null; }
+      currentShellId = null;
+      closeModal("shellModal");
+      fetchTerminals();
+    }
+
+    async function runQuickExec() {
+      if (!currentShellId) return;
+      const cmd = document.getElementById("quickCmdInput").value.trim();
+      if (!cmd) return;
+      const outEl = document.getElementById("quickExecOutput");
+      outEl.style.display = "block";
+      outEl.textContent = "执行中...";
+      const res = await fetch(`/api/terminals/${currentShellId}/exec`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: cmd }),
+      });
+      const data = await res.json();
+      outEl.textContent = `[exit=${data.exit_code}, ${data.duration_ms}ms]\n` + (data.stdout || "") + (data.stderr ? `\n[stderr]\n${data.stderr}` : "");
+    }
+
+    async function openMcpModal() {
+      document.getElementById("mcpModal").classList.add("open");
+      const res = await fetch("/api/mcp-config");
+      const data = await res.json();
+      document.getElementById("mcpConfigCode").textContent = data.json;
+    }
+
+    async function copyMcpConfig() {
+      const text = document.getElementById("mcpConfigCode").textContent;
+      await navigator.clipboard.writeText(text);
+      showToast("MCP 配置已复制到剪贴板");
+    }
+
+    async function openLogsModal() {
+      document.getElementById("logsModal").classList.add("open");
+      const res = await fetch("/api/logs?limit=50");
+      const data = await res.json();
+      const list = document.getElementById("logsList");
+      if (!data.items || !data.items.length) {
+        list.innerHTML = `<div style="color:var(--muted);text-align:center;padding:24px">暂无日志</div>`;
+        return;
+      }
+      list.innerHTML = data.items.map(l => `
+        <div class="log-item">
+          <div class="log-meta">
+            <span><strong>${escapeHtml(l.terminal_name)}</strong> · ${escapeHtml(l.source.toUpperCase())} · ${escapeHtml(l.action)}</span>
+            <span>${escapeHtml(l.created_at)}</span>
+          </div>
+          ${l.command ? `<div class="log-cmd">$ ${escapeHtml(l.command)}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function openBatchModal() {
+      document.getElementById("batchInput").value = "";
+      toggleBatchPlaceholder();
+      document.getElementById("batchModal").classList.add("open");
+    }
+
+    function toggleBatchPlaceholder() {
+      const fmt = document.getElementById("batchFormat").value;
+      const label = document.getElementById("batchLabel");
+      const input = document.getElementById("batchInput");
+      if (fmt === "json") {
+        label.textContent = "粘贴 JSON 数组（字段：name, host, port, username, auth_type, password/private_key, tags, remark）";
+        input.placeholder = '[\n  {"name": "op-1", "host": "10.2.1.10", "port": 22, "username": "root", "auth_type": "key_file", "private_key": "~/.ssh/id_ed25519", "tags": "openwrt"}\n]';
+      } else {
+        label.textContent = "每行格式：名称,IP,端口,用户名,密码或私钥路径,标签,备注（后几项可省略）";
+        input.placeholder = "op-node1,10.2.1.10,22,root,~/.ssh/id_ed25519,openwrt,主路由\nop-node2,10.2.1.11,22,root,my_password,openwrt,旁路由";
+      }
+    }
+
+    function parseBatchLines(raw) {
+      return raw.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith("#")).map(line => {
+        const parts = line.split(",").map(p => p.trim());
+        const cred = parts[4] || "";
+        const looksLikeKeyPath = cred.startsWith("~") || cred.startsWith("/") || cred.includes("id_");
+        return {
+          name: parts[0] || "",
+          protocol: "ssh",
+          host: parts[1] || "",
+          port: parseInt(parts[2] || "22", 10) || 22,
+          username: parts[3] || "root",
+          auth_type: !cred ? "none" : (looksLikeKeyPath ? "key_file" : "password"),
+          password: (!cred || looksLikeKeyPath) ? "" : cred,
+          private_key: looksLikeKeyPath ? cred : "",
+          tags: parts[5] || "",
+          remark: parts[6] || "",
+        };
+      });
+    }
+
+    async function submitBatchImport() {
+      const fmt = document.getElementById("batchFormat").value;
+      const onDup = document.getElementById("batchDuplicate").value;
+      const raw = document.getElementById("batchInput").value.trim();
+      if (!raw) {
+        showToast("请输入要导入的终端数据");
+        return;
+      }
+      let items = [];
+      try {
+        items = fmt === "json" ? JSON.parse(raw) : parseBatchLines(raw);
+        if (!Array.isArray(items)) throw new Error("JSON 必须是数组");
+      } catch (err) {
+        showToast("格式解析失败: " + err.message);
+        return;
+      }
+      const res = await fetch("/api/terminals/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items, on_duplicate: onDup }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("导入失败: " + (data.detail || "未知错误"));
+        return;
+      }
+      closeModal("batchModal");
+      showToast(`导入完成：新增 ${data.created}，更新 ${data.updated}，跳过 ${data.skipped}`);
+      await fetchTerminals();
+    }
+
+    document.getElementById("searchInput").addEventListener("input", () => fetchTerminals());
+    fetchTerminals();
+  </script>
+</body>
+</html>
